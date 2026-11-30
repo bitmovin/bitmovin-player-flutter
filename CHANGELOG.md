@@ -5,6 +5,7 @@
 
 ### Changed
 
+- Update Bitmovin's native Android SDK version to [`3.177.0+jason`](https://developer.bitmovin.com/playback/docs/release-notes-android#31770)
 - Update Bitmovin's native iOS SDK version to [`3.127.0`](https://developer.bitmovin.com/playback/docs/release-notes-ios#31270)
 
 ## [0.27.0] - 2026-10-09
