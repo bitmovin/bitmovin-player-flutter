@@ -104,6 +104,8 @@ class PlaybackSmokeScopeTests(unittest.TestCase):
             "Brewfile.lock.json",
             "scripts/lint_swift.sh",
             ".swiftlint.yml",
+            # Flutter bundles the package LICENSE into the app's notices
+            "LICENSE",
         ):
             with self.subTest(path=path):
                 self.assertEqual(classify(path), "true")
@@ -113,7 +115,6 @@ class PlaybackSmokeScopeTests(unittest.TestCase):
             classify(
                 "doc/ios-spm-migration.md",
                 "example/README.md",
-                "LICENSE",
                 "analysis_options.yaml",
                 ".husky/pre-commit",
                 ".github/workflows/publish.yml",

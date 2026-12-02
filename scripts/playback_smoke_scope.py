@@ -16,7 +16,6 @@ import sys
 # Files that cannot change what the example app builds or plays.
 SKIP_EXACT = frozenset(
     {
-        "LICENSE",
         ".gitignore",
         "analysis_options.yaml",
         # Husky commit hook tooling
