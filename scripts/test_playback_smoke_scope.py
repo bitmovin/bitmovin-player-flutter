@@ -51,6 +51,17 @@ class PlaybackSmokeScopeTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(classify(path), "true")
 
+    def test_native_build_inputs_are_in_scope(self):
+        for path in (
+            "example/android/gradle/wrapper/gradle-wrapper.properties",
+            "example/ios/Runner.xcodeproj/project.pbxproj",
+            "example/ios/Flutter/Debug.xcconfig",
+            "android/src/main/kotlin/PlayerPlugin.kt",
+            "ios/Sources/BitmovinPlayerPlugin.swift",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(classify(path), "true")
+
     def test_non_ascii_lockfile_from_git_diff_z_is_in_scope(self):
         # Mirrors the workflow: `git diff -z --name-only` piped into the classifier.
         with tempfile.TemporaryDirectory() as repo:
@@ -78,12 +89,45 @@ class PlaybackSmokeScopeTests(unittest.TestCase):
     def test_root_tooling_lockfiles_are_out_of_scope(self):
         self.assertEqual(classify("package-lock.json", "Brewfile.lock.json"), "false")
 
-    def test_similar_paths_are_out_of_scope(self):
+    def test_unknown_and_manifest_paths_are_in_scope(self):
+        # Deny-by-default: anything not on the skip list runs the smoke test.
+        for path in (
+            "pubspec.yaml",
+            "example/pubspec.yaml",
+            "player_testing/pubspec.yaml",
+            "lib/src/player.dart",
+            "build.yaml",
+            "player_testing/test/foo.dart",
+            "some/new/file.txt",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(classify(path), "true")
+
+    def test_skip_list_is_out_of_scope(self):
         self.assertEqual(
-            classify("player_testing/test/foo.dart", "example/android/build.gradle.kts", "docs/android/build.gradle"),
+            classify(
+                "doc/ios-spm-migration.md",
+                "example/README.md",
+                "LICENSE",
+                "analysis_options.yaml",
+                ".husky/pre-commit",
+                ".github/workflows/publish.yml",
+                ".github/dependabot.yml",
+                ".github/scripts/release_train.py",
+                "scripts/link_sdk_versions.py",
+            ),
             "false",
         )
 
+    def test_smoke_files_inside_skipped_folders_stay_in_scope(self):
+        for path in (
+            ".github/workflows/playback-smoke.yml",
+            ".github/actions/prepare-dependencies/action.yml",
+            "scripts/check_playback_smoke.py",
+            "scripts/playback_smoke_scope.py",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(classify(path), "true")
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,60 +2,57 @@
 
 Reads repository-relative paths from stdin, NUL-delimited as written by
 `git diff -z --name-only` (newline-delimited input is also accepted), and
-prints `true` when any of them is in scope, otherwise `false`. The `Playback smoke` workflow uses
-the result to skip the device jobs on unrelated pull requests while still
-reporting its required result check.
+prints `true` when any of them is in scope, otherwise `false`. The `Playback
+smoke` workflow uses the result to skip the device jobs on pull requests that
+cannot change playback, while still reporting its required result check.
+
+The rule is deny-by-default: every path is in scope unless it matches the
+short list below of files that cannot affect the built app. A new or unknown
+path therefore runs the smoke test instead of silently skipping it.
 """
 
 import sys
 
-EXACT_PATHS = frozenset(
+# Files that cannot change what the example app builds or plays.
+SKIP_EXACT = frozenset(
     {
-        # Native Player SDK versions
-        "android/build.gradle",
-        "ios/bitmovin_player/Package.swift",
-        # Native and Dart lockfiles and native build configuration
-        "example/pubspec.lock",
-        "android/settings.gradle",
-        "android/gradle.properties",
-        "example/android/build.gradle",
-        "example/android/app/build.gradle",
-        "example/android/settings.gradle",
-        "example/android/gradle.properties",
-        "example/ios/Podfile",
-        "example/ios/Podfile.lock",
-        "example/ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved",
-        "example/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
-        ".fvmrc",
-        # The smoke test, its checks and this classifier
-        "example/integration_test/playback_smoke_test.dart",
-        "scripts/check_playback_smoke.py",
-        "scripts/playback_smoke_scope.py",
-        ".github/workflows/playback-smoke.yml",
+        "LICENSE",
+        ".gitignore",
+        ".swiftlint.yml",
+        "analysis_options.yaml",
+        # Local developer tooling (Husky hook, Homebrew linters)
+        "package.json",
+        "package-lock.json",
+        "Brewfile",
+        "Brewfile.lock.json",
     }
 )
+SKIP_PREFIXES = ("doc/", ".husky/", ".github/", "scripts/")
+SKIP_SUFFIXES = (".md",)
 
-PREFIXES = ("player_testing/lib/",)
-
-# Dependency lockfiles anywhere in the plugin, example app or test helpers,
-# including ones a PR introduces (for example a Gradle dependency lock).
-# Root tooling lockfiles (husky's package-lock.json, Brewfile.lock.json) do
-# not affect the built app and stay out of scope.
-LOCKFILE_ROOTS = ("android/", "ios/", "example/", "player_testing/")
-LOCKFILE_SUFFIXES = (".lock", ".lockfile", "Package.resolved")
+# Exceptions inside the skipped prefixes that do affect the smoke run.
+KEEP_EXACT = frozenset(
+    {
+        ".github/workflows/playback-smoke.yml",
+        "scripts/check_playback_smoke.py",
+        "scripts/playback_smoke_scope.py",
+    }
+)
+KEEP_PREFIXES = (".github/actions/",)
 
 
 def in_scope(path):
-    path = path.strip()
-    if path in EXACT_PATHS or path.startswith(PREFIXES):
+    if path in KEEP_EXACT or path.startswith(KEEP_PREFIXES):
         return True
-    return path.startswith(LOCKFILE_ROOTS) and path.endswith(LOCKFILE_SUFFIXES)
+    if path in SKIP_EXACT or path.startswith(SKIP_PREFIXES) or path.endswith(SKIP_SUFFIXES):
+        return False
+    return True
 
 
 def read_paths(data):
     text = data.decode("utf-8", "surrogateescape")
     separator = "\0" if "\0" in text else "\n"
-    return [path for path in text.split(separator) if path.strip()]
+    return [path for path in text.split(separator) if path]
 
 
 def main():

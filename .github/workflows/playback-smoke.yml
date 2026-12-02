@@ -89,6 +89,7 @@ jobs:
             exit 1
           fi
       - name: Set up Gradle cache
+        # The debug test build embeds the license key, so this workflow must not upload build outputs or save build caches.
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: true

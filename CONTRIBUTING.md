@@ -151,9 +151,9 @@ ready, playback advances by 3 seconds, and pause takes effect, with no player er
 events. Each step has a timeout, so a missing playback start fails instead of hanging.
 
 The `Playback smoke` workflow runs it on an Android emulator and an iOS simulator
-for PRs that change native SDK versions, app lockfiles, the Android Gradle build and
-settings files, the iOS Podfile, `.fvmrc` or the smoke test itself
-(`scripts/playback_smoke_scope.py` has the exact list). It can also be started manually. `scripts/check_playback_smoke.py`
+for every PR except those that only change documentation, other workflows or local
+developer tooling (`scripts/playback_smoke_scope.py` has the exact skip list). It
+can also be started manually. `scripts/check_playback_smoke.py`
 reads the Flutter JSON report and fails unless the named test ran and passed.
 The `Playback smoke result` check fails if either platform failed, was skipped or was
 cancelled. It also fails when the `BITMOVIN_PLAYER_LICENSE_KEY` repository secret is
