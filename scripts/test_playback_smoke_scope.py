@@ -87,7 +87,7 @@ class PlaybackSmokeScopeTests(unittest.TestCase):
             self.assertEqual(result.stdout.decode().strip(), "true")
 
     def test_root_tooling_lockfiles_are_out_of_scope(self):
-        self.assertEqual(classify("package-lock.json", "Brewfile.lock.json"), "false")
+        self.assertEqual(classify("package-lock.json", "package.json"), "false")
 
     def test_unknown_and_manifest_paths_are_in_scope(self):
         # Deny-by-default: anything not on the skip list runs the smoke test.
@@ -99,6 +99,11 @@ class PlaybackSmokeScopeTests(unittest.TestCase):
             "build.yaml",
             "player_testing/test/foo.dart",
             "some/new/file.txt",
+            # CI installs Homebrew tools from these, and the iOS build runs the lint script
+            "Brewfile",
+            "Brewfile.lock.json",
+            "scripts/lint_swift.sh",
+            ".swiftlint.yml",
         ):
             with self.subTest(path=path):
                 self.assertEqual(classify(path), "true")
@@ -114,7 +119,6 @@ class PlaybackSmokeScopeTests(unittest.TestCase):
                 ".github/workflows/publish.yml",
                 ".github/dependabot.yml",
                 ".github/scripts/release_train.py",
-                "scripts/link_sdk_versions.py",
             ),
             "false",
         )

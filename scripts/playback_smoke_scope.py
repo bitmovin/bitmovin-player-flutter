@@ -18,26 +18,17 @@ SKIP_EXACT = frozenset(
     {
         "LICENSE",
         ".gitignore",
-        ".swiftlint.yml",
         "analysis_options.yaml",
-        # Local developer tooling (Husky hook, Homebrew linters)
+        # Husky commit hook tooling
         "package.json",
         "package-lock.json",
-        "Brewfile",
-        "Brewfile.lock.json",
     }
 )
-SKIP_PREFIXES = ("doc/", ".husky/", ".github/", "scripts/")
+SKIP_PREFIXES = ("doc/", ".husky/", ".github/")
 SKIP_SUFFIXES = (".md",)
 
 # Exceptions inside the skipped prefixes that do affect the smoke run.
-KEEP_EXACT = frozenset(
-    {
-        ".github/workflows/playback-smoke.yml",
-        "scripts/check_playback_smoke.py",
-        "scripts/playback_smoke_scope.py",
-    }
-)
+KEEP_EXACT = frozenset({".github/workflows/playback-smoke.yml"})
 KEEP_PREFIXES = (".github/actions/",)
 
 
