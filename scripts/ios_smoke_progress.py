@@ -86,8 +86,13 @@ def main():
             try:
                 process.wait(timeout=5)
             except subprocess.TimeoutExpired:
+                pass
+            # The group leader may exit before a child that ignores SIGTERM.
+            try:
                 os.killpg(process.pid, signal.SIGKILL)
-                process.wait()
+            except ProcessLookupError:
+                pass
+            process.wait()
             break
         time.sleep(0.2)
     reader.join(timeout=2)
