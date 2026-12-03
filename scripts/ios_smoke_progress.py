@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -30,10 +31,22 @@ def main():
                 print(message, flush=True)
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                text=True, errors='replace', start_new_session=True)
+    # Flutter 3.44 emits this command only after its simctl install returns.
+    # Match the command and this job's UDID, not arbitrary simulator log text.
+    device = os.environ.get('SIMULATOR_UDID', '')
+    launch_command = re.compile(
+        r'^\[[^]\r\n]*\]\s*executing: /usr/bin/arch -arm64e xcrun simctl launch '
+        + re.escape(device) + r'\s+\S+' if device else r'(?!)'
+    )
     def read_output():
         for line in process.stdout:
+            if re.search(r'\bXcode build done\.', line):
+                milestone('build', 'Xcode build: completed')
+            if launch_command.search(line):
+                milestone('install', 'simulator installation: completed')
+                milestone('attempt', 'simulator launch: attempted')
             if 'Waiting for VM Service port to be available...' in line:
-                milestone('launch', 'Simulator app installed and launched: observed')
+                milestone('launch', 'simulator launch: returned')
             if 'Finding the correct isolate with the integration test service extension' in line:
                 milestone('attach', 'Flutter attachment: observed')
     reader = threading.Thread(target=read_output, daemon=True)
@@ -79,7 +92,10 @@ def main():
         time.sleep(0.2)
     reader.join(timeout=2)
     read_report()
-    for key, message in [('launch', 'Simulator app installed and launched: unknown'),
+    for key, message in [('build', 'Xcode build: unknown'),
+                         ('install', 'simulator installation: unknown'),
+                         ('attempt', 'simulator launch attempt: unknown'),
+                         ('launch', 'simulator launch: unknown'),
                          ('attach', 'Flutter attachment: unknown'),
                          ('started', 'named test started: unknown'),
                          ('result', 'named test result: unknown')]:
