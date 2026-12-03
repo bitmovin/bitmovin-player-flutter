@@ -73,7 +73,9 @@ verify Player initialization, starting playback, advancing playback time, and
 pausing on an iOS device or simulator.
 
 CI builds the iOS example, checks the resolved native version, and rejects Bitmovin
-pods in the example lockfile. Playback verification is performed manually.
+pods in the example lockfile. The [playback smoke test](#playback-smoke-test) covers
+start, time advance and pause on a simulator for PRs that touch native SDK versions
+or lockfiles; device playback and pausing still need a manual check.
 
 ## Pull Requests
 
@@ -140,3 +142,37 @@ Before integration tests can be executed for the first time, a few set-up steps 
 1. Run `dart pub get` inside `player_testing`, if not done already
 1. Run `dart run build_runner build` inside `player_testing` which should generate the missing `player_testing/lib/env/env.g.dart` file
 1. Execute the integration tests by running `flutter test integration_test` in the `example/` directory
+
+### Playback smoke test
+
+`example/integration_test/playback_smoke_test.dart` loads the stable VOD fixture
+`Sources.playbackSmoke` with a real license key. It passes only if the source becomes
+ready, playback advances by 3 seconds, and pause takes effect, with no player error
+events. Each step has a timeout, so a missing playback start fails instead of hanging.
+
+The `Playback smoke` workflow runs it on an Android emulator and an iOS simulator
+for every PR except those that only change documentation, other workflows or local
+developer tooling (`scripts/playback_smoke_scope.py` has the exact skip list). It
+can also be started manually. `scripts/check_playback_smoke.py`
+reads the Flutter JSON report and fails unless the named test ran and passed.
+The `Playback smoke result` check fails if either platform failed, was skipped or was
+cancelled. It also fails when the `BITMOVIN_PLAYER_LICENSE_KEY` repository secret is
+unavailable, for example on fork PRs. Dependabot PRs need the same secret name stored
+as a Dependabot secret.
+
+The smoke test proves that the bumped native SDK starts licensed HLS playback on
+emulated hardware. It does not cover DRM, Cast, subtitles, seeking or physical devices.
+
+To run it locally, complete the integration test setup above, start an emulator or
+simulator, and run in `example/`:
+
+```bash
+flutter test integration_test/playback_smoke_test.dart -d <device-id>
+```
+
+The key comes from `player_testing/.env`. CI writes the same file from the
+repository secret and regenerates `Env` with `build_runner`, so the key never
+appears in build arguments. The license must allow
+`com.bitmovin.player.flutter.example`. To check the result the way CI does, add
+`--file-reporter json:smoke.json` and run
+`python3 ../scripts/check_playback_smoke.py smoke.json "licensed playback smoke starts, advances and pauses"`.

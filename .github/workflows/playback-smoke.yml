@@ -1,0 +1,223 @@
+name: Playback smoke
+
+# Runs the licensed playback smoke test on an Android emulator and an iOS
+# simulator. See CONTRIBUTING.md#playback-smoke-test for what it proves.
+#
+# It runs on every pull request so the required `Playback smoke result` check
+# always reports. The `scope` job skips the device jobs unless the pull request
+# changes a path listed in scripts/playback_smoke_scope.py.
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: playback-smoke-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  LC_ALL: en_US.UTF-8
+  LANG: en_US.UTF-8
+  SMOKE_TEST: integration_test/playback_smoke_test.dart
+  SMOKE_TEST_NAME: licensed playback smoke starts, advances and pauses
+
+jobs:
+  scope:
+    name: Classify changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      applies: ${{ steps.classify.outputs.applies }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The pull request merge commit and its base-branch parent.
+          fetch-depth: 2
+      - name: Decide whether playback must be verified
+        id: classify
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # -z: Git would otherwise quote non-ASCII paths, hiding them from the classifier.
+            git diff -z --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-paths.txt"
+            applies=$(python3 scripts/playback_smoke_scope.py < "$RUNNER_TEMP/changed-paths.txt")
+          else
+            applies=true
+          fi
+          echo "Playback smoke applies: $applies"
+          echo "applies=$applies" >> "$GITHUB_OUTPUT"
+
+  android:
+    name: Android emulator playback
+    needs: scope
+    if: ${{ needs.scope.outputs.applies == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Require license secret
+        env:
+          BITMOVIN_PLAYER_LICENSE_KEY: ${{ secrets.BITMOVIN_PLAYER_LICENSE_KEY }}
+        run: |
+          if [ -z "$BITMOVIN_PLAYER_LICENSE_KEY" ]; then
+            echo "::error::Secret BITMOVIN_PLAYER_LICENSE_KEY is unavailable (fork, Dependabot, or not configured). Playback was not verified."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/prepare-dependencies
+      - uses: actions/setup-java@v6
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+      - name: Generate the test environment with the license key
+        # The key reaches the test through player_testing's generated Env
+        # rather than --dart-define: Flutter base64-encodes dart-defines into
+        # Gradle and Xcode arguments, which build diagnostics can print and
+        # GitHub's secret mask does not cover.
+        working-directory: player_testing
+        env:
+          BITMOVIN_PLAYER_LICENSE_KEY: ${{ secrets.BITMOVIN_PLAYER_LICENSE_KEY }}
+        run: |
+          grep -v '^BITMOVIN_PLAYER_LICENSE_KEY=' .env > .env.smoke || true
+          printf 'BITMOVIN_PLAYER_LICENSE_KEY=%s\n' "$BITMOVIN_PLAYER_LICENSE_KEY" >> .env.smoke
+          mv .env.smoke .env
+          # envied does not track .env as a build input, so clean first.
+          dart run build_runner clean
+          dart run build_runner build --delete-conflicting-outputs
+          if grep -q '_UNUSED_' lib/env/env.g.dart; then
+            echo "::error::player_testing Env still holds the placeholder license key."
+            exit 1
+          fi
+      - name: Set up Gradle cache
+        # The debug test build embeds the license key, so this workflow must not upload build outputs or save build caches.
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          # Wait for the permission rule before the emulator starts.
+          sudo udevadm settle
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Run playback smoke on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          working-directory: example
+          script: flutter test "$SMOKE_TEST" -d emulator-5554 --file-reporter "json:$RUNNER_TEMP/playback-smoke-android.json"
+      - name: Verify playback assertion ran and passed
+        run: python3 scripts/check_playback_smoke.py "$RUNNER_TEMP/playback-smoke-android.json" "$SMOKE_TEST_NAME"
+
+  ios:
+    name: iOS simulator playback
+    needs: scope
+    if: ${{ needs.scope.outputs.applies == 'true' }}
+    runs-on: macos-26
+    # Leave room for setup, the bounded test, and the final diagnostic step.
+    timeout-minutes: 60
+    defaults:
+      run:
+        # The checkout directory must match the Dart package name for SPM.
+        working-directory: bitmovin_player
+    steps:
+      - name: Require license secret
+        working-directory: .
+        env:
+          BITMOVIN_PLAYER_LICENSE_KEY: ${{ secrets.BITMOVIN_PLAYER_LICENSE_KEY }}
+        run: |
+          if [ -z "$BITMOVIN_PLAYER_LICENSE_KEY" ]; then
+            echo "::error::Secret BITMOVIN_PLAYER_LICENSE_KEY is unavailable (fork, Dependabot, or not configured). Playback was not verified."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          path: bitmovin_player
+      - uses: ./bitmovin_player/.github/actions/prepare-dependencies
+        with:
+          working-directory: bitmovin_player
+      - name: Generate the test environment with the license key
+        # The key reaches the test through player_testing's generated Env
+        # rather than --dart-define: Flutter base64-encodes dart-defines into
+        # Gradle and Xcode arguments, which build diagnostics can print and
+        # GitHub's secret mask does not cover.
+        working-directory: bitmovin_player/player_testing
+        env:
+          BITMOVIN_PLAYER_LICENSE_KEY: ${{ secrets.BITMOVIN_PLAYER_LICENSE_KEY }}
+        run: |
+          grep -v '^BITMOVIN_PLAYER_LICENSE_KEY=' .env > .env.smoke || true
+          printf 'BITMOVIN_PLAYER_LICENSE_KEY=%s\n' "$BITMOVIN_PLAYER_LICENSE_KEY" >> .env.smoke
+          mv .env.smoke .env
+          # envied does not track .env as a build input, so clean first.
+          dart run build_runner clean
+          dart run build_runner build --delete-conflicting-outputs
+          if grep -q '_UNUSED_' lib/env/env.g.dart; then
+            echo "::error::player_testing Env still holds the placeholder license key."
+            exit 1
+          fi
+      - name: Boot iPhone simulator
+        run: |
+          udid=$(xcrun simctl list devices available --json | python3 -c '
+          import json, re, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          def version(runtime):
+              return [int(part) for part in re.findall(r"\d+", runtime.rsplit(".", 1)[-1])]
+          for runtime in sorted((r for r in runtimes if ".iOS-" in r), key=version, reverse=True):
+              phones = [d for d in runtimes[runtime] if d["name"].startswith("iPhone")]
+              if phones:
+                  print(phones[0]["udid"])
+                  break
+          else:
+              sys.exit("No available iPhone simulator")
+          ')
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+      - name: Run playback smoke on simulator
+        run: |
+          cd example
+          python3 ../scripts/ios_smoke_progress.py \
+            --report "$RUNNER_TEMP/playback-smoke-ios.json" --name "$SMOKE_TEST_NAME" --timeout 1800 -- \
+            flutter test --verbose "$SMOKE_TEST" -d "$SIMULATOR_UDID" --file-reporter "json:$RUNNER_TEMP/playback-smoke-ios.json"
+      - name: Verify playback assertion ran and passed
+        run: python3 scripts/check_playback_smoke.py "$RUNNER_TEMP/playback-smoke-ios.json" "$SMOKE_TEST_NAME"
+
+  result:
+    # Single check to require. Out-of-scope pull requests pass it explicitly;
+    # in scope, skipped, cancelled or failed platform runs fail it.
+    name: Playback smoke result
+    if: ${{ always() }}
+    needs: [scope, android, ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require both platforms to pass when in scope
+        env:
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          APPLIES: ${{ needs.scope.outputs.applies }}
+          ANDROID_RESULT: ${{ needs.android.result }}
+          IOS_RESULT: ${{ needs.ios.result }}
+        run: |
+          echo "Scope: $SCOPE_RESULT (applies: $APPLIES), Android: $ANDROID_RESULT, iOS: $IOS_RESULT"
+          if [ "$SCOPE_RESULT" != success ]; then
+            echo "::error::Could not classify the changed paths. Playback was not verified."
+            exit 1
+          fi
+          if [ "$APPLIES" = false ]; then
+            echo "::notice::Decision: out of scope. No path that affects playback changed, so the device runs were skipped."
+            exit 0
+          fi
+          if [ "$APPLIES" != true ]; then
+            echo "::error::Unexpected scope decision '$APPLIES'. Playback was not verified."
+            exit 1
+          fi
+          if [ "$ANDROID_RESULT" != success ] || [ "$IOS_RESULT" != success ]; then
+            echo "::error::Licensed playback was not verified on every platform."
+            exit 1
+          fi
+          echo "Decision: in scope. Licensed playback verified on Android and iOS."
