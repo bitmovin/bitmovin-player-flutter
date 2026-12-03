@@ -163,10 +163,12 @@ jobs:
       - name: Boot iPhone simulator
         run: |
           udid=$(xcrun simctl list devices available --json | python3 -c '
-          import json, sys
+          import json, re, sys
           runtimes = json.load(sys.stdin)["devices"]
-          for runtime in ["com.apple.CoreSimulator.SimRuntime.iOS-26-5"]:
-              phones = [d for d in runtimes.get(runtime, []) if d["name"] == "iPhone 17"]
+          def version(runtime):
+              return [int(part) for part in re.findall(r"\d+", runtime.rsplit(".", 1)[-1])]
+          for runtime in sorted((r for r in runtimes if ".iOS-" in r), key=version, reverse=True):
+              phones = [d for d in runtimes[runtime] if d["name"].startswith("iPhone")]
               if phones:
                   print(phones[0]["udid"])
                   break
