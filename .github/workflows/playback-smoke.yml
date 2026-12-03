@@ -119,7 +119,8 @@ jobs:
     needs: scope
     if: ${{ needs.scope.outputs.applies == 'true' }}
     runs-on: macos-26
-    timeout-minutes: 45
+    # Leave room for setup, the bounded test, and the final diagnostic step.
+    timeout-minutes: 60
     defaults:
       run:
         # The checkout directory must match the Dart package name for SPM.
@@ -162,12 +163,10 @@ jobs:
       - name: Boot iPhone simulator
         run: |
           udid=$(xcrun simctl list devices available --json | python3 -c '
-          import json, re, sys
+          import json, sys
           runtimes = json.load(sys.stdin)["devices"]
-          def version(runtime):
-              return [int(part) for part in re.findall(r"\d+", runtime.rsplit(".", 1)[-1])]
-          for runtime in sorted((r for r in runtimes if ".iOS-" in r), key=version, reverse=True):
-              phones = [d for d in runtimes[runtime] if d["name"].startswith("iPhone")]
+          for runtime in ["com.apple.CoreSimulator.SimRuntime.iOS-26-5"]:
+              phones = [d for d in runtimes.get(runtime, []) if d["name"] == "iPhone 17"]
               if phones:
                   print(phones[0]["udid"])
                   break
@@ -180,7 +179,9 @@ jobs:
       - name: Run playback smoke on simulator
         run: |
           cd example
-          flutter test "$SMOKE_TEST" -d "$SIMULATOR_UDID" --file-reporter "json:$RUNNER_TEMP/playback-smoke-ios.json"
+          python3 ../scripts/ios_smoke_progress.py \
+            --report "$RUNNER_TEMP/playback-smoke-ios.json" --name "$SMOKE_TEST_NAME" --timeout 1800 -- \
+            flutter test --verbose "$SMOKE_TEST" -d "$SIMULATOR_UDID" --file-reporter "json:$RUNNER_TEMP/playback-smoke-ios.json"
       - name: Verify playback assertion ran and passed
         run: python3 scripts/check_playback_smoke.py "$RUNNER_TEMP/playback-smoke-ios.json" "$SMOKE_TEST_NAME"
 
