@@ -159,7 +159,8 @@ reads the Flutter JSON report and fails unless the named test ran and passed.
 The `Playback smoke result` check fails if either platform failed, was skipped or was
 cancelled. It also fails when the `BITMOVIN_PLAYER_LICENSE_KEY` repository secret is
 unavailable, for example on fork PRs. Dependabot PRs need the same secret name stored
-as a Dependabot secret.
+as a Dependabot secret. For fork PRs, rerunning the workflow does not make the
+repository secret available, so in-scope playback cannot be verified by that run.
 
 The smoke test proves that the bumped native SDK starts licensed HLS playback on
 emulated hardware. It does not cover DRM, Cast, subtitles, seeking or physical devices.
