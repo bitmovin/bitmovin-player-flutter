@@ -74,8 +74,9 @@ pausing on an iOS device or simulator.
 
 CI builds the iOS example, checks the resolved native version, and rejects Bitmovin
 pods in the example lockfile. The [playback smoke test](#playback-smoke-test) covers
-start, time advance and pause on a simulator for PRs that touch native SDK versions
-or lockfiles; device playback and pausing still need a manual check.
+start, time advance and pause on a simulator for most PRs; see the scope under
+[Playback smoke test](#playback-smoke-test). Device playback and pausing still need
+a manual check.
 
 ## Pull Requests
 
