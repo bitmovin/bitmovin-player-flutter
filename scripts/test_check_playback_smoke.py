@@ -55,6 +55,16 @@ class CheckPlaybackSmokeTests(unittest.TestCase):
     def test_fails_when_test_failed(self):
         self.assert_fails(LOADING + [start(2, NAME), done(2, result="failure"), {"type": "done", "success": False}], "'failure'")
 
+    def test_reports_safe_timeout_diagnostics_without_native_message(self):
+        event = {"type": "error", "testID": 2, "error":
+                 "Playback smoke: source ready did not happen within 60s. "
+                 "Player errors: ErrorEvent(123): private-license-key"}
+        result = self.run_check(LOADING + [start(2, NAME), event, done(2, result="failure"), {"type": "done", "success": False}])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("source ready did not happen within 60s", result.stderr)
+        self.assertIn("error codes: 123", result.stderr)
+        self.assertNotIn("private-license-key", result.stderr)
+
     def test_fails_when_run_interrupted(self):
         self.assert_fails(LOADING + [start(2, NAME)], "interrupted")
 

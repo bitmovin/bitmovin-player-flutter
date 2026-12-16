@@ -179,12 +179,14 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
           echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
       - name: Run playback smoke on simulator
+        id: run-smoke
         run: |
           cd example
           python3 ../scripts/ios_smoke_progress.py \
             --report "$RUNNER_TEMP/playback-smoke-ios.json" --name "$SMOKE_TEST_NAME" --timeout 1800 -- \
             flutter test --verbose "$SMOKE_TEST" -d "$SIMULATOR_UDID" --file-reporter "json:$RUNNER_TEMP/playback-smoke-ios.json"
       - name: Verify playback assertion ran and passed
+        if: ${{ !cancelled() && steps.run-smoke.outcome != 'skipped' }}
         run: python3 scripts/check_playback_smoke.py "$RUNNER_TEMP/playback-smoke-ios.json" "$SMOKE_TEST_NAME"
 
   result:

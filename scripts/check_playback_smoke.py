@@ -7,6 +7,7 @@ when the report is missing, incomplete, or the named test was skipped,
 failed, or never started.
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -18,6 +19,7 @@ def check(report_path, test_name):
 
     starts = {}
     results = {}
+    errors = {}
     done = None
     for number, line in enumerate(path.read_text().splitlines(), 1):
         if not line.strip():
@@ -32,6 +34,8 @@ def check(report_path, test_name):
             starts[test.get("id")] = test.get("name", "")
         elif kind == "testDone":
             results[event.get("testID")] = event
+        elif kind == "error":
+            errors.setdefault(event.get("testID"), []).append(event.get("error", ""))
         elif kind == "done":
             done = event
 
@@ -51,7 +55,21 @@ def check(report_path, test_name):
     if result.get("skipped"):
         return f"Test {test_name!r} was skipped"
     if result.get("result") != "success":
-        return f"Test {test_name!r} finished with result {result.get('result')!r}"
+        details = []
+        for error in errors.get(matching[0], []):
+            # Only emit the test's fixed timeout fields and numeric error codes;
+            # native error messages may contain sensitive values.
+            timeout = re.search(
+                r"Playback smoke: (source ready|playback advancing by 3\.0s|pause) "
+                r"did not happen within (\d{1,4})s\.", error,
+            )
+            if timeout:
+                details.append(f"{timeout.group(1)} did not happen within {timeout.group(2)}s")
+                codes = re.findall(r"\b\w*ErrorEvent\((-?\d+)\)", error)
+                if codes:
+                    details.append(f"player error codes: {', '.join(codes)}")
+        suffix = f"; {'; '.join(details)}" if details else ""
+        return f"Test {test_name!r} finished with result {result.get('result')!r}{suffix}"
 
     failed = [
         starts.get(test_id, str(test_id)) for test_id, event in results.items()
