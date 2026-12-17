@@ -10,6 +10,11 @@ class PlayerWorld {
   static final _instance = PlayerWorld._();
   static PlayerWorld get sharedWorld => _instance;
   Player? _player;
+  final List<ErrorEvent> _receivedErrors = [];
+
+  /// Error events received since the current player test started. Used to
+  /// explain why an expected event did not arrive, e.g. a license failure.
+  List<ErrorEvent> get receivedErrors => List.unmodifiable(_receivedErrors);
 
   Future<void> startPlayerTest(
     PlayerConfig playerConfig,
@@ -18,8 +23,9 @@ class PlayerWorld {
       await _player?.dispose();
       _player = null;
     }
+    _receivedErrors.clear();
 
-    _player = Player(config: playerConfig);
+    _player = Player(config: playerConfig)..onEvent = _recordError;
   }
 
   Future<T> callPlayerAndExpectEvent<T extends Event>(
@@ -100,5 +106,11 @@ class PlayerWorld {
     };
 
     return eventReceived;
+  }
+
+  void _recordError(Event receivedEvent) {
+    if (receivedEvent is ErrorEvent) {
+      _receivedErrors.add(receivedEvent);
+    }
   }
 }
