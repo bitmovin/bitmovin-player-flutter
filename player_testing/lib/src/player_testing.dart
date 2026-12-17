@@ -74,3 +74,6 @@ Future<List<Event>> expectEvents(
 ) async {
   return PlayerWorld.sharedWorld.expectEvents(multipleEventsExpectation);
 }
+
+/// Error events received by the player since the current test started.
+List<ErrorEvent> receivedErrors() => PlayerWorld.sharedWorld.receivedErrors;

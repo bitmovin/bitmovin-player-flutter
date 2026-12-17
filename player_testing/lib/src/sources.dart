@@ -15,4 +15,8 @@ class Sources {
         'https://cdn.bitmovin.com/content/internal/assets/sintel/hls/playlist.m3u8',
     type: SourceType.hls,
   );
+
+  /// Stable Bitmovin-hosted VOD fixture used by the PR playback smoke test.
+  /// Changing it changes what the `Playback smoke` CI workflow proves.
+  static const playbackSmoke = artOfMotion;
 }

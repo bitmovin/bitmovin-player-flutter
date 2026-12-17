@@ -17,7 +17,7 @@ apply plugin: 'kotlin-android'
 android {
     namespace 'com.bitmovin.player.flutter'
 
-    compileSdkVersion 34
+    compileSdkVersion 37
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
